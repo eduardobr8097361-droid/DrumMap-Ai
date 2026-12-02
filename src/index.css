@@ -1,0 +1,313 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
+
+  --color-studio-950: #060709;
+  --color-studio-900: #090b0e;
+  --color-studio-850: #0c0f13;
+  --color-studio-800: #11151a;
+  --color-studio-700: #171c23;
+  --color-studio-600: #222932;
+  --color-studio-500: #323b46;
+  --color-studio-400: #4a5563;
+
+  --color-mist-400: #8a94a3;
+  --color-mist-300: #aeb7c4;
+  --color-mist-200: #d3d9e2;
+  --color-mist-100: #edf0f5;
+
+  --color-vu-600: #d98b07;
+  --color-vu-500: #ffb224;
+  --color-vu-400: #ffc552;
+  --color-vu-300: #ffd98c;
+
+  --color-signal-500: #3ddc97;
+  --color-signal-600: #1fae76;
+  --color-alert-500: #ff6b5a;
+}
+
+@layer base {
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    background-color: var(--color-studio-950);
+    color: var(--color-mist-200);
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01" on, "cv11" on;
+    -webkit-font-smoothing: antialiased;
+    background-image:
+      radial-gradient(900px 520px at 82% -10%, rgba(255, 178, 36, 0.09), transparent 62%),
+      radial-gradient(760px 480px at 8% 108%, rgba(61, 220, 151, 0.05), transparent 60%),
+      linear-gradient(180deg, #080a0d 0%, #060709 100%);
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    background: rgba(255, 178, 36, 0.28);
+    color: #fff;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-vu-500);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .panel {
+    position: relative;
+    border-radius: 1rem;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.012)),
+      var(--color-studio-850);
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.04) inset,
+      0 24px 60px -32px rgba(0, 0, 0, 0.9);
+  }
+
+  .panel-label {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-mist-400);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+    padding: 0.2rem 0.65rem;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.06em;
+    color: var(--color-mist-300);
+    white-space: nowrap;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.7rem;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.035);
+    padding: 0.55rem 0.9rem;
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: var(--color-mist-200);
+    transition:
+      background-color 160ms ease,
+      border-color 160ms ease,
+      color 160ms ease,
+      transform 160ms ease;
+    cursor: pointer;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.16);
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn:disabled {
+    opacity: 0.38;
+    cursor: not-allowed;
+  }
+
+  .btn,
+  button,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  .btn-accent {
+    background: linear-gradient(180deg, var(--color-vu-400), var(--color-vu-500));
+    border-color: rgba(255, 200, 100, 0.7);
+    color: #1a1206;
+    font-weight: 600;
+    box-shadow: 0 8px 24px -12px rgba(255, 178, 36, 0.75);
+  }
+
+  .btn-accent:hover:not(:disabled) {
+    background: linear-gradient(180deg, #ffd27a, var(--color-vu-500));
+    border-color: rgba(255, 220, 160, 0.9);
+  }
+
+  .btn-on {
+    border-color: rgba(255, 178, 36, 0.55);
+    background: rgba(255, 178, 36, 0.14);
+    color: var(--color-vu-300);
+  }
+
+  .speed-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: linear-gradient(
+      90deg,
+      var(--color-vu-500) 0%,
+      var(--color-vu-500) var(--slider-fill, 50%),
+      rgba(255, 255, 255, 0.1) var(--slider-fill, 50%),
+      rgba(255, 255, 255, 0.1) 100%
+    );
+    cursor: pointer;
+  }
+
+  .speed-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 16px;
+    width: 16px;
+    border-radius: 50%;
+    background: #fff5e2;
+    border: 2px solid var(--color-vu-500);
+    box-shadow: 0 0 0 4px rgba(255, 178, 36, 0.14);
+    cursor: grab;
+  }
+
+  .speed-slider::-moz-range-thumb {
+    height: 14px;
+    width: 14px;
+    border-radius: 50%;
+    background: #fff5e2;
+    border: 2px solid var(--color-vu-500);
+  }
+}
+
+/* ---- wavesurfer surface ---- */
+.wave-shell {
+  position: relative;
+  border-radius: 0.75rem;
+  background:
+    linear-gradient(180deg, rgba(255, 178, 36, 0.035), transparent 55%),
+    rgba(3, 4, 6, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-studio-500) transparent;
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
+}
+
+.wave-shell::-webkit-scrollbar {
+  height: 6px;
+}
+
+.wave-shell::-webkit-scrollbar-thumb {
+  background: var(--color-studio-500);
+  border-radius: 999px;
+}
+
+.wave-inner {
+  position: relative;
+  min-width: 100%;
+}
+
+.wavesurfer-region {
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(255, 178, 36, 0.35);
+}
+
+/* Regions plugin handles drag/resize; keep handles visible on dark bars */
+.wavesurfer-region [part~="region-handle"] {
+  width: 6px;
+  background: rgba(255, 178, 36, 0.5);
+}
+
+@keyframes bpm-pulse {
+  0% {
+    transform: scale(0.86);
+    opacity: 0.85;
+  }
+  60% {
+    transform: scale(1.02);
+    opacity: 0.28;
+  }
+  100% {
+    transform: scale(1.08);
+    opacity: 0;
+  }
+}
+
+.bpm-pulse {
+  animation: bpm-pulse var(--pulse-duration, 0.5s) ease-out infinite;
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.rise-in {
+  animation: rise-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise-in,
+  .bpm-pulse {
+    animation: none;
+  }
+}
+
+/* Map-building mode: the waveform becomes a click target for new blocks. */
+.wave-add-mode {
+  border-color: color-mix(in oklab, var(--color-vu-500) 55%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--color-vu-500) 30%, transparent),
+    0 0 0 3px color-mix(in oklab, var(--color-vu-500) 10%, transparent);
+}
+
+.wave-add-mode .wave-inner {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.wave-add-mode::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: color-mix(in oklab, var(--color-vu-500) 4%, transparent);
+}
+
+[data-testid='map-lane'] {
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
+}
+
+[data-block] {
+  touch-action: none;
+  user-select: none;
+}
