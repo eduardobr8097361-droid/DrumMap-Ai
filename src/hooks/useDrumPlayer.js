@@ -22,6 +22,7 @@ export function useDrumPlayer({ containerRef, rulerRef, mapRef }) {
   const waveRef = useRef(null)
   const regionsRef = useRef(null)
   const regionRef = useRef(null)
+  const loadControllerRef = useRef(null)
   const dragSelectionOffRef = useRef(null)
   const clickHandlerRef = useRef(null)
   const loopRef = useRef(emptyLoop())
@@ -38,6 +39,9 @@ export function useDrumPlayer({ containerRef, rulerRef, mapRef }) {
   const [pxPerSec, setPxPerSec] = useState(0)
   const [loop, setLoop] = useState(emptyLoop)
   const [selectMode, setSelectMode] = useState(false)
+  const [loadState, setLoadState] = useState('idle')
+  const [loadPercent, setLoadPercent] = useState(0)
+  const [loadMessage, setLoadMessage] = useState('')
 
   const commitLoop = useCallback((next) => {
     loopRef.current = next
@@ -83,7 +87,10 @@ export function useDrumPlayer({ containerRef, rulerRef, mapRef }) {
       barWidth: 2,
       barGap: 1,
       barRadius: 2,
-      normalize: true,
+      // Oito kHz preserva os transientes úteis para estudo e reduz a memória
+      // necessária para desenhar faixas longas no navegador.
+      sampleRate: 8000,
+      normalize: false,
       backend: 'WebAudio',
       autoScroll: true,
       autoCenter: true,
@@ -95,10 +102,36 @@ export function useDrumPlayer({ containerRef, rulerRef, mapRef }) {
     regionsRef.current = regions
 
     const offReady = ws.on('ready', () => {
+      console.info(`[DrumMap][Player] Áudio pronto: ${ws.getDuration().toFixed(2)} s.`)
       setDuration(ws.getDuration())
       setReady(true)
+      setLoadState('ready')
+      setLoadPercent(100)
+      setLoadMessage('Áudio pronto para reprodução.')
       setCurrentTime(0)
       syncRuler()
+    })
+    const offLoading = ws.on('loading', (percent) => {
+      const nextPercent = Math.max(0, Math.min(100, Number(percent) || 0))
+      if (nextPercent === 0 || nextPercent >= 100 || nextPercent % 10 === 0) {
+        console.info(`[DrumMap][Player] Leitura local: ${nextPercent}%`)
+      }
+      setLoadState('loading')
+      setLoadPercent(nextPercent)
+      setLoadMessage(nextPercent >= 100 ? 'Decodificando áudio…' : `Lendo arquivo local… ${nextPercent}%`)
+    })
+    const offDecode = ws.on('decode', () => {
+      console.info('[DrumMap][Player] Decodificação concluída; renderizando waveform.')
+      setLoadState('loading')
+      setLoadPercent(100)
+      setLoadMessage('Renderizando a forma de onda…')
+    })
+    const offError = ws.on('error', (error) => {
+      if (loadControllerRef.current?.signal.aborted) return
+      console.error('[DrumMap][Player] Erro de carregamento/decodificação.', error)
+      setLoadState('error')
+      setLoadMessage(error?.message || 'Não foi possível decodificar este áudio.')
+      setReady(false)
     })
     const offPlay = ws.on('play', () => setPlaying(true))
     const offPause = ws.on('pause', () => setPlaying(false))
@@ -165,6 +198,9 @@ export function useDrumPlayer({ containerRef, rulerRef, mapRef }) {
 
     return () => {
       offReady()
+      offLoading()
+      offDecode()
+      offError()
       offPlay()
       offPause()
       offFinish()
@@ -177,6 +213,8 @@ export function useDrumPlayer({ containerRef, rulerRef, mapRef }) {
       offUpdated()
       offRemoved()
       ws.destroy()
+      loadControllerRef.current?.abort()
+      loadControllerRef.current = null
       waveRef.current = null
       regionsRef.current = null
       regionRef.current = null
@@ -223,7 +261,14 @@ export function useDrumPlayer({ containerRef, rulerRef, mapRef }) {
     (url) => {
       const ws = waveRef.current
       if (!ws) return
+      loadControllerRef.current?.abort()
+      const controller = new AbortController()
+      loadControllerRef.current = controller
+      console.info('[DrumMap][Player] Iniciando leitura do Object URL.')
       setReady(false)
+      setLoadState('loading')
+      setLoadPercent(0)
+      setLoadMessage('Lendo arquivo local…')
       setPlaying(false)
       setCurrentTime(0)
       lastTimeRef.current = 0
@@ -233,12 +278,28 @@ export function useDrumPlayer({ containerRef, rulerRef, mapRef }) {
       commitLoop(emptyLoop())
       if (regionsRef.current) regionsRef.current.clearRegions()
       regionRef.current = null
-      ws.load(url).catch(() => {
-        /* decode errors surface through the BPM card and the upload flow */
+      ws.setOptions({ fetchParams: { signal: controller.signal } })
+      ws.load(url).catch((error) => {
+        if (controller.signal.aborted) return
+        setLoadState('error')
+        setLoadMessage(error?.message || 'Não foi possível carregar o áudio.')
+        setReady(false)
       })
     },
     [commitLoop],
   )
+
+  const cancelLoad = useCallback(() => {
+    const controller = loadControllerRef.current
+    if (!controller || ready) return
+    controller.abort()
+    console.info('[DrumMap][Player] Carregamento cancelado pelo usuário.')
+    setLoadState('cancelled')
+    setLoadMessage('Carregamento cancelado.')
+    setLoadPercent(0)
+    setReady(false)
+    setPlaying(false)
+  }, [ready])
 
   const togglePlay = useCallback(() => {
     const ws = waveRef.current
@@ -376,6 +437,9 @@ export function useDrumPlayer({ containerRef, rulerRef, mapRef }) {
 
   return {
     ready,
+    loadState,
+    loadPercent,
+    loadMessage,
     playing,
     duration,
     currentTime,
@@ -385,6 +449,7 @@ export function useDrumPlayer({ containerRef, rulerRef, mapRef }) {
     loop,
     selectMode,
     load,
+    cancelLoad,
     togglePlay,
     seek,
     skip,

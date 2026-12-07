@@ -46,7 +46,7 @@ export default function App() {
   const replaceInputRef = useRef(null)
   const dragDepthRef = useRef(0)
 
-  const handleFile = useCallback(async (file) => {
+  const handleFile = useCallback((file) => {
     const problem = validateFile(file)
     if (problem) {
       setError(problem)
@@ -55,19 +55,21 @@ export default function App() {
     setError(null)
     setLoading(true)
     try {
-      const buffer = await file.arrayBuffer()
+      // O player usa o Object URL diretamente. Evite criar uma segunda cópia
+      // do áudio inteiro na memória antes de o WaveSurfer começar.
       const url = URL.createObjectURL(file)
       if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
       objectUrlRef.current = url
+      console.info(`[DrumMap][Arquivo] Object URL criado para ${file.name} (${file.size} bytes).`)
       setTrack({
         name: file.name,
         size: file.size,
         url,
-        buffer,
         file,
         key: `${file.name}-${file.lastModified}-${file.size}`,
       })
-    } catch {
+    } catch (error) {
+      console.error('[DrumMap][Arquivo] Falha ao criar Object URL.', error)
       setError('Não foi possível ler o arquivo. Tente novamente.')
     } finally {
       setLoading(false)

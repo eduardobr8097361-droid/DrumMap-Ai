@@ -29,18 +29,18 @@ export default function StudioPlayer({ track, onReplace, onClose, settings }) {
   const [notice, setNotice] = useState(null)
   const [analysis, setAnalysis] = useState(null)
   const [analysisState, setAnalysisState] = useState('idle')
+  const [analysisMessage, setAnalysisMessage] = useState('')
+  const [analysisProgress, setAnalysisProgress] = useState(0)
   const [isolationState, setIsolationState] = useState('idle')
   const [isolationMessage, setIsolationMessage] = useState('')
   const [isolatedUrl, setIsolatedUrl] = useState(null)
   const [accompanimentUrl, setAccompanimentUrl] = useState(null)
   const [sourceMode, setSourceMode] = useState('original')
+  const analysisAbortRef = useRef(null)
+  const isolationAbortRef = useRef(null)
 
   const { load, togglePlay, skip, setPointA, setPointB, toggleLoop, setClickHandler } = player
   const { addBlock, selectBlock, clearMap, removeBlock, updateBlock } = map
-
-  useEffect(() => {
-    if (track?.url) load(track.url)
-  }, [track?.url, load])
 
   useEffect(() => {
     if (sourceMode === 'drums' && isolatedUrl) load(isolatedUrl)
@@ -53,10 +53,15 @@ export default function StudioPlayer({ track, onReplace, onClose, settings }) {
     setNotice(null)
     setAnalysis(null)
     setAnalysisState('idle')
+    setAnalysisMessage('')
+    setAnalysisProgress(0)
     setIsolationState('idle')
+    setIsolationMessage('')
     setIsolatedUrl(null)
     setAccompanimentUrl(null)
     setSourceMode('original')
+    analysisAbortRef.current?.abort(new DOMException('Análise cancelada ao trocar a faixa.', 'AbortError'))
+    isolationAbortRef.current?.abort(new DOMException('Isolamento cancelado ao trocar a faixa.', 'AbortError'))
   }, [track?.url, clearMap])
 
   useEffect(() => {
@@ -180,37 +185,66 @@ export default function StudioPlayer({ track, onReplace, onClose, settings }) {
   const handleBpmChange = useCallback((value) => setBpm(value), [])
 
   const handleAnalyze = useCallback(async () => {
-    if (!track.file || !settings?.geminiKey || analysisState === 'busy') return
+    if (!track.file || !settings?.geminiKey || analysisState === 'busy' || !player.ready) return
+    const controller = new AbortController()
+    analysisAbortRef.current = controller
     setAnalysisState('busy')
+    setAnalysisMessage('Lendo arquivo local…')
+    setAnalysisProgress(0)
     setNotice('Gemini analisando gênero, compasso, seções e arranjos…')
     try {
       const result = await analyzeAudioWithGemini({
         file: track.file,
         apiKey: settings.geminiKey,
         duration: player.duration,
+        signal: controller.signal,
+        onProgress: (message, progress) => {
+          setAnalysisMessage(message)
+          if (Number.isFinite(progress)) setAnalysisProgress(progress)
+        },
       })
       setAnalysis(result)
       if (result.bpm) setBpm(result.bpm)
       map.replaceBlocks(result.blocks)
       setAnalysisState('done')
+      setAnalysisMessage('Mapa recebido e validado.')
+      setAnalysisProgress(100)
       setNotice(`${result.blocks.length} blocos criados pela IA. Revise os tempos e as tags.`)
     } catch (error) {
-      console.error(error)
+      if (controller.signal.aborted) {
+        setAnalysisState('cancelled')
+        setAnalysisMessage('Análise cancelada pelo usuário.')
+        setAnalysisProgress(0)
+        setNotice('Análise IA cancelada.')
+        return
+      }
+      console.error('[DrumMap][Gemini] Erro exibido na interface.', error)
       setAnalysisState('error')
+      setAnalysisMessage(error.message || 'A análise Gemini falhou.')
       setNotice(error.message || 'A análise Gemini falhou.')
+    } finally {
+      if (analysisAbortRef.current === controller) analysisAbortRef.current = null
     }
-  }, [analysisState, map, player.duration, settings?.geminiKey, track.file])
+  }, [analysisState, map, player.duration, player.ready, settings?.geminiKey, track.file])
+
+  const handleCancelAnalyze = useCallback(() => {
+    analysisAbortRef.current?.abort(new DOMException('Análise cancelada pelo usuário.', 'AbortError'))
+  }, [])
 
   const handleIsolate = useCallback(async () => {
-    if (!track.file || !settings?.replicateToken || isolationState === 'busy') return
+    if (!track.file || !settings?.replicateToken || isolationState === 'busy' || !player.ready) return
+    const controller = new AbortController()
+    isolationAbortRef.current = controller
     setIsolationState('busy')
-    setIsolationMessage('enviando áudio ao Replicate…')
+    setIsolationMessage('Lendo arquivo local…')
     setNotice('Demucs está separando a bateria. Isso pode levar alguns minutos.')
     try {
       const stems = await isolateDrumsWithReplicate({
         file: track.file,
         apiKey: settings.replicateToken,
-        onProgress: setIsolationMessage,
+        duration: player.duration,
+        signal: controller.signal,
+        onProgress: (message) => setIsolationMessage(message),
       })
       setIsolatedUrl(stems.drumsUrl)
       setAccompanimentUrl(stems.accompanimentUrl)
@@ -218,11 +252,24 @@ export default function StudioPlayer({ track, onReplace, onClose, settings }) {
       setSourceMode(stems.accompanimentUrl ? 'accompaniment' : 'drums')
       setNotice('Stem de bateria pronto e carregado no player.')
     } catch (error) {
-      console.error(error)
+      if (controller.signal.aborted) {
+        setIsolationState('cancelled')
+        setIsolationMessage('Isolamento cancelado pelo usuário.')
+        setNotice('Isolamento da bateria cancelado.')
+        return
+      }
+      console.error('[DrumMap][Replicate] Erro exibido na interface.', error)
       setIsolationState('error')
+      setIsolationMessage(error.message || 'O isolamento da bateria falhou.')
       setNotice(error.message || 'O isolamento da bateria falhou.')
+    } finally {
+      if (isolationAbortRef.current === controller) isolationAbortRef.current = null
     }
-  }, [isolationState, settings?.replicateToken, track.file])
+  }, [isolationState, player.duration, player.ready, settings?.replicateToken, track.file])
+
+  const handleCancelIsolate = useCallback(() => {
+    isolationAbortRef.current?.abort(new DOMException('Isolamento cancelado pelo usuário.', 'AbortError'))
+  }, [])
 
   const handleSourceMode = useCallback((mode) => {
     if (mode === 'drums' && !isolatedUrl) return
@@ -327,11 +374,33 @@ export default function StudioPlayer({ track, onReplace, onClose, settings }) {
           </div>
 
           {!player.ready && (
-            <div className="pointer-events-none absolute inset-0 grid place-items-center rounded-xl bg-studio-900/60 backdrop-blur-[1px]">
-              <span className="flex items-center gap-2 rounded-full border border-white/10 bg-studio-850/90 px-3 py-1.5 font-mono text-[0.68rem] text-mist-300">
-                <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/20 border-t-vu-500" />
-                decodificando áudio…
-              </span>
+            <div className="absolute inset-0 grid place-items-center rounded-xl bg-studio-900/70 p-4 backdrop-blur-[1px]">
+              <div className="w-full max-w-sm rounded-xl border border-white/10 bg-studio-850/95 px-4 py-3 shadow-xl">
+                <div className="flex items-start gap-3">
+                  {player.loadState === 'loading' && <span className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-white/20 border-t-vu-500" />}
+                  {player.loadState === 'error' && <span className="mt-0.5 grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full bg-alert-500/25 font-mono text-[0.6rem] font-bold text-alert-500">!</span>}
+                  {player.loadState === 'cancelled' && <span className="mt-0.5 grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full bg-white/10 font-mono text-[0.6rem] text-mist-300">×</span>}
+                  <div className="min-w-0 flex-1">
+                    <p className="font-mono text-[0.7rem] text-mist-200">{player.loadMessage || 'Preparando áudio…'}</p>
+                    {player.loadState === 'loading' && (
+                      <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10">
+                        <div className="h-full rounded-full bg-vu-500 transition-[width] duration-200" style={{ width: `${Math.max(4, player.loadPercent)}%` }} />
+                      </div>
+                    )}
+                    {player.loadState === 'loading' && <p className="mt-1 font-mono text-[0.58rem] text-mist-400">A decodificação pode levar alguns segundos em WAV longo.</p>}
+                  </div>
+                </div>
+                {player.loadState === 'loading' && (
+                  <button type="button" onClick={player.cancelLoad} className="btn mt-3 w-full border-alert-500/30 px-2.5 py-1.5 text-[0.68rem] text-alert-300">
+                    Cancelar carregamento
+                  </button>
+                )}
+                {(player.loadState === 'error' || player.loadState === 'cancelled') && (
+                  <button type="button" onClick={() => load(track.url)} className="btn mt-3 w-full px-2.5 py-1.5 text-[0.68rem]">
+                    Tentar novamente
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -372,14 +441,19 @@ export default function StudioPlayer({ track, onReplace, onClose, settings }) {
       <AiToolsPanel
         analysis={analysis}
         analysisState={analysisState}
+        analysisMessage={analysisMessage}
+        analysisProgress={analysisProgress}
         isolationState={isolationState}
         sourceMode={sourceMode}
         hasGeminiKey={Boolean(settings?.geminiKey)}
         hasReplicateToken={Boolean(settings?.replicateToken)}
         onAnalyze={handleAnalyze}
+        onCancelAnalyze={handleCancelAnalyze}
         onIsolate={handleIsolate}
+        onCancelIsolate={handleCancelIsolate}
         onSourceMode={handleSourceMode}
         isolationMessage={isolationMessage}
+        canProcess={player.ready}
       />
 
       {notice && (
