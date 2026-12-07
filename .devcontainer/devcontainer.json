@@ -1,7 +1,0 @@
-mv drummap-ai/.github .
-mv drummap-ai/* .
-mv drummap-ai/.[!.]* . 2>/dev/null || true
-rmdir drummap-ai
-git add -A
-git commit -m "Corrigir estrutura do projeto"
-git push origin main
