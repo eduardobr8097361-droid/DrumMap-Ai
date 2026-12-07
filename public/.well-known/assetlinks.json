@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.eduardobr8097361.drumapai",
+      "sha256_cert_fingerprints": ["D3:16:47:CD:A8:5D:EB:65:CE:FB:9F:C4:B5:0D:07:83:1F:26:8E:99:23:D4:46:85:F9:0A:FB:0D:05:DE:AC:09"]
+    }
+  }
+]
